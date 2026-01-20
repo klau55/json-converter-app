@@ -10,7 +10,6 @@ import {
 
 const router = express.Router();
 
-// GET conversions (history), paginated: ?page=1&limit=10
 router.get('/', async (req: Request, res: Response) => {
   try {
     const page = Math.max(1, parseInt(String(req.query.page), 10) || 1);
@@ -41,7 +40,6 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
-// GET single conversion by ID
 router.get('/:id', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(
@@ -68,7 +66,6 @@ interface PostConversionBody {
   schemaId?: string;
 }
 
-// POST new conversion (schemaId optional: if missing, LLM auto-selects schema via tool calling)
 router.post('/', async (req: Request, res: Response) => {
   const body = req.body as PostConversionBody;
   const inputText = (typeof body.inputText === 'string' ? body.inputText : '').trim();
@@ -104,12 +101,7 @@ router.post('/', async (req: Request, res: Response) => {
       schemaAutoDetected = true;
     }
 
-    // Convert using LLM
-    const conversionResult = await convertToJSON(
-      inputText,
-      schema.schema_definition,
-      schema.name
-    );
+    const conversionResult = await convertToJSON(inputText, schema.schema_definition, schema.name);
 
     let validationStatus: 'ok' | 'schema_mismatch' | 'llm_error' = 'ok';
     let errorMessage: string | null = null;
@@ -133,12 +125,17 @@ router.post('/', async (req: Request, res: Response) => {
       errorMessage = conversionResult.error;
     }
 
-    // Save to database
     const insertResult = await pool.query(
       `INSERT INTO conversions (schema_id, input_text, output_json, validation_status, error_message)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING *`,
-      [schema.id, inputText, outputJSON ? JSON.stringify(outputJSON) : null, validationStatus, errorMessage]
+      [
+        schema.id,
+        inputText,
+        outputJSON ? JSON.stringify(outputJSON) : null,
+        validationStatus,
+        errorMessage,
+      ]
     );
 
     const savedConversion = insertResult.rows[0];

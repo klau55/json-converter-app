@@ -1,6 +1,7 @@
 # JSON Converter
 
-Converts natural language into structured JSON using OpenAI and 4 predefined schemas (meeting, task, contact, deal). Option **Auto-detect** picks the schema via OpenAI tool calling.
+Converts natural language into structured JSON using OpenAI and 4 predefined schemas (meeting, task, contact, deal). Select a schema to see a hint for using it.
+Option **Auto-detect** picks the schema via OpenAI tool calling.
 
 **Solo project.** PERN: PostgreSQL, Express, React, Node. TypeScript on client and server.
 
@@ -31,26 +32,29 @@ server/     Express + TS. database/, routes/, services/llmService.ts
 client/     Vite + React + TS. components: ConverterForm, ConversionHistory
 ```
 
-- **Schemas** in DB; **LLM** does extraction + normalization (dates, numbers, enums).  
-- **Auto-detect:** one tool-call to `select_schema`, then convert.  
+- **Schemas** in DB; **LLM** does extraction + normalization (dates, numbers, enums).
+- **Auto-detect:** one tool-call to `select_schema`, then convert.
 - **Validation:** required fields + enum; `null` for optional fields is allowed.
+- **History:** paginated (10 per page); Prev/Next in the UI.
 
 ---
 
 ## API
 
-| Method | Path | Notes |
-|--------|------|-------|
-| GET | /api/schemas | List schemas |
-| GET | /api/schemas/:id | One schema |
-| GET | /api/conversions | Last 50 |
-| POST | /api/conversions | Body: `{ inputText, schemaId? }`. Omit `schemaId` → auto-detect |
+| Method | Path                 | Notes                                                                           |
+| ------ | -------------------- | ------------------------------------------------------------------------------- |
+| GET    | /api/schemas         | List schemas                                                                    |
+| GET    | /api/schemas/:id     | One schema                                                                      |
+| GET    | /api/conversions     | `?page=1&limit=10`. Response: `{ conversions, total, page, limit, totalPages }` |
+| GET    | /api/conversions/:id | One conversion                                                                  |
+| POST   | /api/conversions     | Body: `{ inputText, schemaId? }`. Omit `schemaId` → auto-detect                 |
+| GET    | /api/health          | `{ status }` — for health checks                                                |
 
 ---
 
 ## Trade-offs
 
-- Very basic JSON validation (no ajv). 4 predefined schemas only. One LLM call per convert + one for auto-detect.  
+- Very basic JSON validation (no ajv). 4 predefined schemas only. One LLM call per convert + one for auto-detect.
 - No auth.
 - OpenAI only; no fallback to other LLM providers.
 - No caching: same input always calls the API.
@@ -61,20 +65,8 @@ client/     Vite + React + TS. components: ConverterForm, ConversionHistory
 
 ## Deploy
 
-- **Backend:** e.g. Cloud Run + Cloud SQL; env from GCP.  
-- **Frontend:** `cd client && npm run build`; serve `dist/` (Cloud Storage, Vercel, etc.). Set API base if needed.
+Deployed on **Fly.io**: app and Fly Postgres in one org. API and SPA served from one app. See `fly.toml`, `Dockerfile`.
 
-env example
-# PostgreSQL
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=json_converter
-DB_USER=postgres
-DB_PASSWORD=postgres
+---
 
-# Server
-PORT=5000
-
-# OpenAI (required)
-OPENAI_API_KEY=sk-...
-OPENAI_MODEL=gpt-5.2
+Live: https://json-converter-app.fly.dev

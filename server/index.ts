@@ -14,7 +14,6 @@ const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
 
-// Middleware
 app.use(cors());
 app.use(express.json());
 
@@ -25,16 +24,13 @@ const apiLimiter = rateLimit({
 });
 app.use('/api/', apiLimiter);
 
-// Routes
 app.use('/api/conversions', conversionsRouter);
 app.use('/api/schemas', schemasRouter);
 
-// Health check
 app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ status: 'ok', message: 'JSON Converter API is running' });
 });
 
-// Production: serve client (API and SPA from one app)
 if (process.env.NODE_ENV === 'production') {
   const publicDir = path.join(__dirname, '..', 'public');
   app.use(express.static(publicDir));
@@ -44,7 +40,6 @@ if (process.env.NODE_ENV === 'production') {
   });
 }
 
-// Error handling middleware
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   console.error('Error:', err);
   const details = err instanceof Error ? err.message : String(err);

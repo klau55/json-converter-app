@@ -2,17 +2,24 @@
   "name": "json-converter-app",
   "version": "1.0.0",
   "description": "Universal JSON converter: Natural language and messy input → Clean structured JSON",
-  "main": "server/index.ts",
   "scripts": {
     "dev": "concurrently \"npm run server\" \"npm run client\"",
     "server": "cd server && npm run dev",
     "client": "cd client && npm run dev",
-    "install-all": "npm install && cd server && npm install && cd ../client && npm install"
+    "install-all": "npm install && cd server && npm install && cd ../client && npm install",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
-  "keywords": ["json", "converter", "llm", "natural-language"],
+  "keywords": [
+    "json",
+    "converter",
+    "llm",
+    "natural-language"
+  ],
   "author": "",
   "license": "ISC",
   "devDependencies": {
-    "concurrently": "^8.2.2"
+    "concurrently": "^8.2.2",
+    "prettier": "^3.2.5"
   }
 }

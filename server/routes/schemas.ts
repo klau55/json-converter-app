@@ -9,13 +9,13 @@ interface SchemaDbRow {
   [key: string]: unknown;
 }
 
-function normalizeExampleInputs(r: SchemaDbRow): string[] {
-  return (r.example_inputs && Array.isArray(r.example_inputs) && r.example_inputs.length > 0)
+const normalizeExampleInputs = (r: SchemaDbRow): string[] =>
+  r.example_inputs && Array.isArray(r.example_inputs) && r.example_inputs.length > 0
     ? (r.example_inputs as string[])
-    : (r.example_input ? [r.example_input] : []);
-}
+    : r.example_input
+      ? [r.example_input]
+      : [];
 
-// GET all schemas (supports old DB without example_inputs)
 router.get('/', async (_req: Request, res: Response) => {
   try {
     let result;
@@ -41,13 +41,9 @@ router.get('/', async (_req: Request, res: Response) => {
   }
 });
 
-// GET single schema by ID
 router.get('/:id', async (req: Request, res: Response) => {
   try {
-    const result = await pool.query(
-      'SELECT * FROM schemas WHERE id = $1',
-      [req.params.id]
-    );
+    const result = await pool.query('SELECT * FROM schemas WHERE id = $1', [req.params.id]);
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Schema not found' });
     }

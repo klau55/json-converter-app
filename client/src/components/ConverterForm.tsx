@@ -1,13 +1,137 @@
-import { useState, useEffect, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import {
+  useState,
+  useEffect,
+  type FormEvent,
+  type ChangeEvent,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import type { Schema, ConversionInput } from '../types';
 import './ConverterForm.css';
 
+// --- Helper: "a*, b, c" from schema ---
+const getAvailableFieldsStr = (schema: Schema | undefined): string => {
+  if (!schema?.schema_definition) return '';
+  const def = schema.schema_definition as {
+    properties?: Record<string, unknown>;
+    required?: string[];
+  };
+  const props = def?.properties;
+  if (!props || typeof props !== 'object') return '';
+  const required = new Set(def.required ?? []);
+  return Object.keys(props)
+    .map((n) => (required.has(n) ? `${n}*` : n))
+    .join(', ');
+};
+
+// --- SchemaSelect ---
+interface SchemaSelectProps {
+  value: string;
+  schemas: Schema[];
+  onChange: (schemaId: string) => void;
+}
+
+const SchemaSelect = ({ value, schemas, onChange }: SchemaSelectProps) => (
+  <div className="form-group">
+    <label htmlFor="schema">Select Schema:</label>
+    <select id="schema" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="__auto__">🎯 Auto-detect</option>
+      {schemas.map((s) => (
+        <option key={s.id} value={s.id}>
+          {s.name} - {s.description}
+        </option>
+      ))}
+    </select>
+  </div>
+);
+
+// --- SchemaInfo (preview toggle, Load Example, available fields, JSON preview) ---
+interface SchemaInfoProps {
+  schema: Schema;
+  showPreview: boolean;
+  onTogglePreview: () => void;
+  examples: string[];
+  onLoadExample: (e?: ReactMouseEvent<HTMLButtonElement>) => void;
+}
+
+const SchemaInfo = ({
+  schema,
+  showPreview,
+  onTogglePreview,
+  examples,
+  onLoadExample,
+}: SchemaInfoProps) => {
+  const fieldsStr = getAvailableFieldsStr(schema);
+  return (
+    <div className="schema-info">
+      <div className="schema-info-header">
+        <button type="button" onClick={onTogglePreview} className="toggle-schema-btn">
+          {showPreview ? '▼' : '▶'} Schema Preview
+        </button>
+        {examples.length > 0 && (
+          <button type="button" onClick={onLoadExample} className="example-btn">
+            📝 Load Example
+          </button>
+        )}
+      </div>
+      {fieldsStr && (
+        <p className="available-fields">
+          Available fields: <span className="available-fields-list">{fieldsStr}</span>
+          {fieldsStr.includes('*') && (
+            <span className="available-fields-hint"> (* = required)</span>
+          )}
+        </p>
+      )}
+      {showPreview && (
+        <pre className="schema-preview">{JSON.stringify(schema.schema_definition, null, 2)}</pre>
+      )}
+    </div>
+  );
+};
+
+// --- InputField ---
+interface InputFieldProps {
+  value: string;
+  onChange: (e: ChangeEvent<HTMLTextAreaElement>) => void;
+}
+
+const InputField = ({ value, onChange }: InputFieldProps) => (
+  <div className="form-group">
+    <label htmlFor="input">Input Text:</label>
+    <textarea
+      id="input"
+      value={value}
+      onChange={onChange}
+      placeholder="Enter text here"
+      rows={8}
+      required
+    />
+  </div>
+);
+
+// --- SubmitButton ---
+interface SubmitButtonProps {
+  loading: boolean;
+  isAutoDetect: boolean;
+  disabled: boolean;
+}
+
+const SubmitButton = ({ loading, isAutoDetect, disabled }: SubmitButtonProps) => (
+  <button type="submit" disabled={disabled} className="submit-btn">
+    {loading
+      ? isAutoDetect
+        ? 'Detecting & converting...'
+        : 'Converting...'
+      : '🔄 Convert to JSON'}
+  </button>
+);
+
+// --- ConverterForm (main) ---
 interface ConverterFormProps {
   schemas: Schema[];
   onConversion: (data: ConversionInput) => Promise<unknown>;
 }
 
-function ConverterForm({ schemas, onConversion }: ConverterFormProps) {
+const ConverterForm = ({ schemas, onConversion }: ConverterFormProps) => {
   const [selectedSchemaId, setSelectedSchemaId] = useState('');
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(false);
@@ -17,7 +141,6 @@ function ConverterForm({ schemas, onConversion }: ConverterFormProps) {
 
   const isAutoDetect = selectedSchemaId === '__auto__' || !selectedSchemaId;
   const selectedSchema = schemas.find((s) => s.id === selectedSchemaId);
-
   const examples = Array.isArray(selectedSchema?.example_inputs)
     ? selectedSchema.example_inputs
     : [];
@@ -28,15 +151,12 @@ function ConverterForm({ schemas, onConversion }: ConverterFormProps) {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-
     if (!inputText.trim()) {
       setError('Please enter some text');
       return;
     }
-
     setLoading(true);
     setError(null);
-
     try {
       await onConversion({
         inputText: inputText.trim(),
@@ -44,35 +164,22 @@ function ConverterForm({ schemas, onConversion }: ConverterFormProps) {
       });
       setInputText('');
     } catch (err: unknown) {
-      const e = err as {
-        response?: { data?: { error?: string } };
-        code?: string;
-      };
-      const msg =
-        e.response?.data?.error ??
-        (e.code === 'ERR_NETWORK' || !e.response
-          ? 'Connection error. Please try again.'
-          : 'Failed to convert. Please try again.');
-      setError(msg);
+      const ex = err as { response?: { data?: { error?: string } }; code?: string };
+      setError(
+        ex.response?.data?.error ??
+          (ex.code === 'ERR_NETWORK' || !ex.response
+            ? 'Connection error. Please try again.'
+            : 'Failed to convert. Please try again.')
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  /** Build "Available fields: a*, b, c" from schema_definition.properties and required. */
-  const availableFieldsStr = (() => {
-    if (!selectedSchema?.schema_definition) return '';
-    const def = selectedSchema.schema_definition as {
-      properties?: Record<string, unknown>;
-      required?: string[];
-    };
-    const props = def?.properties;
-    if (!props || typeof props !== 'object') return '';
-    const required = new Set(def.required ?? []);
-    const names = Object.keys(props);
-    if (names.length === 0) return '';
-    return names.map((n) => (required.has(n) ? `${n}*` : n)).join(', ');
-  })();
+  const handleSchemaChange = (schemaId: string) => {
+    setSelectedSchemaId(schemaId);
+    setError(null);
+  };
 
   const handleExample = (e?: ReactMouseEvent<HTMLButtonElement>) => {
     e?.preventDefault?.();
@@ -87,91 +194,30 @@ function ConverterForm({ schemas, onConversion }: ConverterFormProps) {
       <h2>Convert to JSON</h2>
 
       <form onSubmit={handleSubmit} className="converter-form">
-        <div className="form-group">
-          <label htmlFor="schema">Select Schema:</label>
-          <select
-            id="schema"
-            value={selectedSchemaId}
-            onChange={(e) => {
-              setSelectedSchemaId(e.target.value);
-              setError(null);
-            }}
-          >
-            <option value="__auto__">🎯 Auto-detect</option>
-            {schemas.map((schema) => (
-              <option key={schema.id} value={schema.id}>
-                {schema.name} - {schema.description}
-              </option>
-            ))}
-          </select>
-        </div>
+        <SchemaSelect value={selectedSchemaId} schemas={schemas} onChange={handleSchemaChange} />
 
         {selectedSchema && (
-          <div className="schema-info">
-            <div className="schema-info-header">
-              <button
-                type="button"
-                onClick={() => setShowSchemaPreview(!showSchemaPreview)}
-                className="toggle-schema-btn"
-              >
-                {showSchemaPreview ? '▼' : '▶'} Schema Preview
-              </button>
-              {examples.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleExample}
-                  className="example-btn"
-                >
-                  📝 Load Example
-                </button>
-              )}
-            </div>
-            {availableFieldsStr && (
-              <p className="available-fields">
-                Available fields: <span className="available-fields-list">{availableFieldsStr}</span>
-                {availableFieldsStr.includes('*') && (
-                  <span className="available-fields-hint"> (* = required)</span>
-                )}
-              </p>
-            )}
-            {showSchemaPreview && (
-              <pre className="schema-preview">
-                {JSON.stringify(selectedSchema.schema_definition, null, 2)}
-              </pre>
-            )}
-          </div>
+          <SchemaInfo
+            schema={selectedSchema}
+            showPreview={showSchemaPreview}
+            onTogglePreview={() => setShowSchemaPreview((v) => !v)}
+            examples={examples}
+            onLoadExample={handleExample}
+          />
         )}
 
-        <div className="form-group">
-          <label htmlFor="input">
-            Input Text:
-          </label>
-          <textarea
-            id="input"
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            placeholder="Enter text here"
-            rows={8}
-            required
-          />
-        </div>
+        <InputField value={inputText} onChange={(e) => setInputText(e.target.value)} />
 
         {error && <div className="error-message">{error}</div>}
 
-        <button
-          type="submit"
+        <SubmitButton
+          loading={loading}
+          isAutoDetect={isAutoDetect}
           disabled={loading || !inputText.trim()}
-          className="submit-btn"
-        >
-          {loading
-            ? isAutoDetect
-              ? 'Detecting & converting...'
-              : 'Converting...'
-            : '🔄 Convert to JSON'}
-        </button>
+        />
       </form>
     </div>
   );
-}
+};
 
 export default ConverterForm;

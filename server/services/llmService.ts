@@ -40,12 +40,6 @@ export function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/**
- * Converts natural language or messy input to structured JSON
- * Handles both:
- * 1. Natural language → JSON
- * 2. Messy/non-standard input → Normalized JSON
- */
 export async function convertToJSON(
   inputText: string,
   schemaDefinition: JsonSchemaDefinition | object,
@@ -88,8 +82,8 @@ Convert this input to a JSON object that matches the schema above. Resolve any r
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
       ],
-      temperature: 0.1, // Low temperature for consistent, structured output
-      response_format: { type: 'json_object' }, // Force JSON output
+      temperature: 0.1,
+      response_format: { type: 'json_object' },
     });
 
     const responseText = (completion.choices[0].message.content ?? '').trim();
@@ -174,17 +168,12 @@ export async function selectSchema(
   }
 }
 
-/**
- * Validates JSON against schema (basic validation)
- * For production, you'd want to use a proper JSON Schema validator like ajv
- */
 export function validateJSON(
   json: Record<string, unknown>,
   schemaDefinition: JsonSchemaDefinition | object
 ): ValidateResult {
   try {
     const schema = schemaDefinition as JsonSchemaDefinition;
-    // Basic validation - check required fields
     if (schema.required) {
       for (const field of schema.required) {
         if (json[field] === undefined || json[field] === null) {
@@ -196,7 +185,6 @@ export function validateJSON(
       }
     }
 
-    // Check enum values (skip when value is null/undefined — optional field left empty)
     if (schema.properties) {
       for (const [field, fieldSchema] of Object.entries(schema.properties)) {
         if (json[field] != null && fieldSchema?.enum) {
